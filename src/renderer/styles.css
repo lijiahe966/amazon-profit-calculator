@@ -177,3 +177,11 @@ td .sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
   .main { padding: 18px 14px; }
   .kpi-grid, .form-grid, .form-grid.three, .form-grid.two, .mapping-grid, .settings-grid { grid-template-columns: 1fr; }
 }
+
+/* Multi-store dashboard */
+.topbar { flex-wrap: wrap; }
+.filters { flex-wrap: wrap; }
+#storeFilter { min-width: 130px; min-height: 38px; }
+#marketFilter { min-width: 100px; }
+.kpi-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.view svg { display:block; max-height:260px; }

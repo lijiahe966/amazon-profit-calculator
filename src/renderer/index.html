@@ -18,7 +18,8 @@
         </div>
       </div>
       <nav class="nav">
-        <button class="nav-item active" data-tab="dashboard"><span>📊</span>每日概览</button>
+        <button class="nav-item active" data-tab="dashboard"><span>📊</span>经营看板</button>
+        <button class="nav-item" data-tab="stores"><span>🏪</span>店铺管理</button>
         <button class="nav-item" data-tab="orders"><span>📦</span>订单导入</button>
         <button class="nav-item" data-tab="asins"><span>🏷️</span>ASIN 成本</button>
         <button class="nav-item" data-tab="ads"><span>📸</span>广告费识别</button>
@@ -38,6 +39,8 @@
           <p id="pageHint">按订单日期、币种和广告花费汇总每日净利润。</p>
         </div>
         <div class="filters" id="globalFilters">
+          <label>店铺<select id="storeFilter" multiple size="1" title="按住 Cmd/Ctrl 可多选；选择全部店铺表示汇总"><option value="ALL">全部店铺</option></select></label>
+          <label>站点<select id="marketFilter"><option value="ALL">全部站点</option></select></label>
           <label>快捷
             <select id="datePreset">
               <option value="today">今日</option>
@@ -67,6 +70,7 @@
       <section id="toast" class="toast hidden"></section>
 
       <section class="view" id="view-dashboard"></section>
+      <section class="view hidden" id="view-stores"></section>
       <section class="view hidden" id="view-orders"></section>
       <section class="view hidden" id="view-asins"></section>
       <section class="view hidden" id="view-ads"></section>
@@ -76,7 +80,9 @@
   </div>
 
   <script src="../shared/orders.js"></script>
+  <script src="../shared/stores.js"></script>
   <script src="../shared/calculator.js"></script>
+  <script src="multistore.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
