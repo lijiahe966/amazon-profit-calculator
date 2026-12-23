@@ -11,6 +11,7 @@
     date: '购买日期',
     status: '订单状态',
     fulfillment: '配送渠道',
+    salesChannel: '销售渠道（自动识别站点）',
     currency: '币种',
     asin: 'ASIN',
     sku: 'SKU',
@@ -31,6 +32,7 @@
     date: ['purchasedate', 'orderdate', 'purchase-date', '下单时间', '订单日期'],
     status: ['orderstatus', 'status', '订单状态'],
     fulfillment: ['fulfillmentchannel', 'fulfillment', 'deliverychannel', '配送方式'],
+    salesChannel: ['sales-channel', 'saleschannel', 'sales channel', '销售渠道'],
     currency: ['currency', 'currencycode', '币种', '货币'],
     asin: ['asin', 'asinid'],
     sku: ['sellersku', 'sku', 'merchantsku'],
@@ -178,6 +180,32 @@
     return `o_${Math.abs(hash).toString(16)}_${basis.length}`;
   }
 
+  // Identify the marketplace by the report channel, never by currency.
+  const CHANNEL_MARKETS = Object.freeze({
+    'amazon.com':'US', 'amazon.ca':'CA', 'amazon.co.uk':'UK', 'amazon.de':'DE',
+    'amazon.fr':'FR', 'amazon.co.za':'ZA', 'amazon.it':'IT', 'amazon.es':'ES',
+    'amazon.com.au':'AU', 'amazon.co.jp':'JP', 'amazon.com.mx':'MX',
+    'amazon.nl':'NL', 'amazon.se':'SE', 'amazon.pl':'PL', 'amazon.com.be':'BE',
+    'amazon.sg':'SG', 'amazon.ae':'AE', 'amazon.sa':'SA', 'amazon.com.tr':'TR',
+    'amazon.in':'IN', 'amazon.com.br':'BR', 'amazon.eg':'EG', 'amazon.ie':'IE'
+  });
+  function marketFromSalesChannel(value) {
+    const channel = String(value ?? '').trim().toLowerCase()
+      .replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+    return Object.prototype.hasOwnProperty.call(CHANNEL_MARKETS, channel) ? CHANNEL_MARKETS[channel] : '';
+  }
+  function channelSummary(rows, column) {
+    const counts = {}, unknown = new Set();
+    let unknownCount = 0;
+    for (const row of rows || []) {
+      const value = column === '' || column == null ? '' : row[column];
+      const market = marketFromSalesChannel(value);
+      if (!market) { unknownCount++; unknown.add(String(value ?? '').trim() || '（空白）'); }
+      else counts[market] = (counts[market] || 0) + 1;
+    }
+    return {counts, unknownCount, unknown: [...unknown]};
+  }
+
   function rowToOrder(row, mapping, fileName, rowNumber) {
     const get = (field) => {
       const idx = mapping[field];
@@ -202,6 +230,8 @@
       dateKeyUtc: dateKeyInTimezone(dateRaw, 'utc'),
       status: String(get('status')).trim(),
       fulfillmentChannel: String(get('fulfillment')).trim(),
+      salesChannel: String(get('salesChannel')).trim(),
+      marketplace: marketFromSalesChannel(get('salesChannel')),
       currency: (String(get('currency')).trim().toUpperCase() || 'USD').slice(0, 3),
       asin,
       sku,
@@ -237,6 +267,8 @@
     parseDateKey,
     dateKeyInTimezone,
     buildOrders,
-    makeDedupKey
+    makeDedupKey,
+    marketFromSalesChannel,
+    channelSummary
   };
 });
