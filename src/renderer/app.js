@@ -328,6 +328,13 @@ function mappingOptions(field, headers, selectedIndex) {
   </select>`;
 }
 
+function importChannelSummary(pending){
+ const summary=OrderLib.channelSummary(pending.rows,pending.mapping.salesChannel);
+ const recognized=Object.entries(summary.counts).map(([market,count])=>market+'：'+count+' 行').join(' · ');
+ const warning=summary.unknownCount?' <span class="tag amber">'+summary.unknownCount+' 行无法识别：'+esc(summary.unknown.slice(0,5).join('、'))+'；请核对 sales-channel 列后再导入。</span>':'';
+ return esc(recognized||'未识别站点')+warning;
+}
+
 function renderOrders() {
   const pending = ui.pendingImport?.[0];
   const imports = data.imports || [];
@@ -336,7 +343,7 @@ function renderOrders() {
   document.getElementById('view-orders').innerHTML = `
     <div class="card" style="margin-bottom:16px;">
       <h3>导入亚马逊订单报告</h3>
-      <p class="help">支持亚马逊后台下载的全部订单报告、日期范围报告等 CSV/XLSX/XLS 文件。支持同时选择多个文件，每份报告独立指定店铺和站点。重复订单更新或提示冲突。</p>
+      <p class="help">支持亚马逊后台下载的全部订单报告、日期范围报告等 TXT/CSV/XLSX/XLS 文件。支持同时选择多个文件，每份报告只需选择店铺；系统按 sales-channel 逐行识别站点。重复订单更新或提示冲突。</p>
       <div class="badge-row">
         <button class="btn primary" data-action="orders-choose">批量选择订单报告</button>
         <span class="tag gray">当前已保存 ${data.orders.length.toLocaleString()} 条订单行</span>
@@ -345,7 +352,7 @@ function renderOrders() {
 
     ${pending ? `<div class="card" style="margin-bottom:16px;">
       <h3>确认列映射：${esc(pending.fileName)}（剩余 ${ui.pendingImport.length} 个文件） <span class="tag gray">${pending.totalRows} 行</span></h3>
-      <div class="form-grid">${storeFields("import")}</div>
+      <div class="form-grid"><div class="field"><label for="importStore">所属店铺</label><select id="importStore">${shopOptions(pending.storeId|| (ui.store==='ALL'?'':ui.store))}</select></div><div class="field"><label>销售站点（自动识别）</label><div id="importChannelSummary" class="help" aria-live="polite">${importChannelSummary(pending)}</div></div></div>
       <div class="mapping-grid">
         ${Object.entries(OrderLib.FIELD_LABELS).map(([field, label]) => `
           <div class="field"><label>${esc(label)}</label>${mappingOptions(field, pending.headers, pending.mapping[field])}</div>
@@ -368,7 +375,7 @@ function renderOrders() {
         ${imports.length ? imports.slice(0, 20).map((x) => `<div class="list-row">
           <div class="list-main">
             <div class="list-title">${esc(x.fileName)}</div>
-            <div class="list-sub">${esc(x.importedAt)} · ${esc(storeName(x.storeId))} · ${esc(x.marketplace||"")} · 新增 ${x.newCount} · 更新 ${x.updatedCount||0} · 重复 ${x.duplicateCount} · 冲突 ${x.conflictCount||0}</div>
+            <div class="list-sub">${esc(x.importedAt)} · ${esc(storeName(x.storeId))} · ${esc((x.marketplaces||[]).join(" / ")||x.marketplace||"")} · 新增 ${x.newCount} · 更新 ${x.updatedCount||0} · 重复 ${x.duplicateCount} · 冲突 ${x.conflictCount||0}</div>
           </div>
         </div>`).join('') : '<div class="empty">尚未导入文件</div>'}
       </div>
@@ -787,7 +794,21 @@ async function chooseOrderFile(){
 }
 async function confirmImport(){
  const p=ui.pendingImport?.[0];if(!p)return;
- try{const storeId=document.getElementById('importStore').value,marketplace=document.getElementById('importMarket').value;if(!storeId||storeId==='unassigned'||!marketplace)return toast('必须选择实际店铺与站点','error');const mapping={};document.querySelectorAll('[data-mapping]').forEach(select=>mapping[select.dataset.mapping]=select.value===''?'':Number(select.value));if(['orderId','asin','date','currency','qty','itemPrice'].some(k=>mapping[k]===''||mapping[k]==null))return toast('必须匹配订单号、ASIN、日期、币种、数量及金额','error');const {orders}=await window.api.buildOrders(p,mapping);const merged=StoreLib.mergeOrders(data.orders,orders.map(o=>({...o,storeId,marketplace})));data.orders=merged.orders;data.imports.unshift({fileName:p.fileName,storeId,marketplace,importedAt:new Date().toISOString(),total:orders.length,newCount:merged.added,updatedCount:merged.updated,duplicateCount:merged.duplicate,conflictCount:merged.conflict});const saved=await saveNow();if(!saved){render();return;}ui.pendingImport.shift();render();toast('新增 '+merged.added+' · 更新 '+merged.updated+' · 重复 '+merged.duplicate+' · 冲突 '+merged.conflict,merged.conflict?'error':'success');}catch(e){toast(e.message,'error');}
+ try {
+   const storeId=document.getElementById('importStore').value;
+   if(!storeId||storeId==='unassigned')return toast('必须选择实际店铺','error');
+   const mapping={}; document.querySelectorAll('[data-mapping]').forEach(select=>mapping[select.dataset.mapping]=select.value===''?'':Number(select.value));
+   if(['orderId','asin','date','currency','qty','itemPrice','salesChannel'].some(k=>mapping[k]===''||mapping[k]==null))return toast('必须匹配订单号、ASIN、日期、币种、数量、金额及 sales-channel','error');
+   const {orders}=await window.api.buildOrders(p,mapping);
+   if(!orders.length)return toast('文件没有可导入的订单','error');
+   const unknown=orders.filter(o=>!o.marketplace);
+   if(unknown.length)return toast(unknown.length+' 行 sales-channel 为空或无法识别，未导入，请修正报告或列映射','error');
+   const marketplaces=[...new Set(orders.map(o=>o.marketplace))].sort();
+   const merged=StoreLib.mergeOrders(data.orders,orders.map(o=>({...o,storeId})));
+   data.orders=merged.orders;data.imports.unshift({fileName:p.fileName,storeId,marketplace:marketplaces.length===1?marketplaces[0]:'MULTI',marketplaces,importedAt:new Date().toISOString(),total:orders.length,newCount:merged.added,updatedCount:merged.updated,duplicateCount:merged.duplicate,conflictCount:merged.conflict});
+   const saved=await saveNow();if(!saved){render();return;}ui.pendingImport.shift();render();
+   toast('新增 '+merged.added+' · 更新 '+merged.updated+' · 重复 '+merged.duplicate+' · 冲突 '+merged.conflict,merged.conflict?'error':'success');
+ }catch(e){toast(e.message,'error');}
 }
 
 function addAsin() {
@@ -1053,7 +1074,13 @@ function syncDateInputs() {
 }
 
 function bindEvents() {
-  for(const [id,key] of [["storeFilter","store"],["marketFilter","market"]]) document.getElementById(id).addEventListener("change",e=>{if(key==="store"){const selected=Array.from(e.target.selectedOptions,o=>o.value);ui.stores=selected.length?selected:["ALL"];if(ui.stores.length>1)ui.stores=ui.stores.filter(x=>x!=="ALL");ui.store=ui.stores.length===1?ui.stores[0]:"ALL";}else ui[key]=e.target.value;ui.selectedDayKey="";render();});
+  const dropdown=document.getElementById('storeFilter');
+  document.getElementById('storeFilterOptions').addEventListener('change',e=>{
+    const id=e.target.dataset.filterStore;if(id)selectStoreFilter(id,e.target.checked);
+  });
+  document.addEventListener('click',e=>{if(dropdown.open && !dropdown.contains(e.target))dropdown.open=false;});
+  dropdown.addEventListener('keydown',e=>{if(e.key==='Escape'){dropdown.open=false;document.getElementById('storeFilterSummary').focus();}});
+  document.getElementById('marketFilter').addEventListener('change',e=>{ui.market=e.target.value;ui.selectedDayKey='';render();});
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.dataset.tab));
   });
@@ -1086,9 +1113,11 @@ function bindEvents() {
 
   document.addEventListener('change', (event) => {
     if(event.target.dataset.storeName){const st=data.stores.find(s=>s.id===event.target.dataset.storeName);const name=event.target.value.trim();if(st&&name&&!data.stores.some(s=>s.id!==st.id&&s.name===name)){st.name=name;scheduleSave();render();}else{toast("店铺名称不能为空或重复","error");render();}return;}
+    if(event.target.id==='importStore'&&ui.pendingImport?.length){ui.pendingImport[0].storeId=event.target.value;return;}
     const mapping = event.target.closest('[data-mapping]');
     if (mapping && ui.pendingImport?.length) {
       ui.pendingImport[0].mapping[mapping.dataset.mapping] = mapping.value === '' ? '' : Number(mapping.value);
+      if(mapping.dataset.mapping==='salesChannel')document.getElementById('importChannelSummary').innerHTML=importChannelSummary(ui.pendingImport[0]);
       return;
     }
 
