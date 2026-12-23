@@ -2,11 +2,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const StoreLib = require('../shared/stores');
 const { DEFAULT_SETTINGS } = require('../shared/calculator');
 
 function defaultData() {
   return {
-    version: 1,
+    version: 2,
+    stores: [], scopedCosts: {},
     createdAt: new Date().toISOString(),
     settings: { ...DEFAULT_SETTINGS, ratesToCny: { ...DEFAULT_SETTINGS.ratesToCny } },
     columnMap: {},
@@ -54,14 +56,12 @@ function loadData(userDataPath) {
         merged[key] = key === 'asins' ? {} : [];
       }
     }
-    return merged;
+    if (parsed.version !== 2) { const backup = file + ".pre-v2-backup"; if (!fs.existsSync(backup)) fs.copyFileSync(file, backup); }
+    return StoreLib.migrate(merged);
   } catch (error) {
     const backup = `${file}.corrupt-${Date.now()}.json`;
     try { fs.copyFileSync(file, backup); } catch (_) {}
-    const fresh = defaultData();
-    fresh.lastLoadError = error.message;
-    fresh.backupFile = backup;
-    return fresh;
+    throw new Error('本地数据库读取或迁移失败，未覆盖原始数据：'+error.message);
   }
 }
 

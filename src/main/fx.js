@@ -29,7 +29,7 @@ function deriveCnyRates(usdRates, wantedCurrencies = []) {
 
   const result = { CNY: 1, USD: cnyPerUsd };
   const currencies = new Set([
-    'USD', 'CNY', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'MXN',
+    'USD', 'CNY', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'MXN', 'ZAR',
     ...(wantedCurrencies || []).map(normalizeCurrency).filter(Boolean)
   ]);
 
