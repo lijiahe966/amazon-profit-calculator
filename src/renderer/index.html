@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://tessdata.projectnaptha.com https://raw.githubusercontent.com;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>亚马逊每日利润计算器</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <div class="brand-title">利润计算器</div>
+          <div class="brand-sub">Amazon Daily Profit</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="dashboard"><span>📊</span>每日概览</button>
+        <button class="nav-item" data-tab="orders"><span>📦</span>订单导入</button>
+        <button class="nav-item" data-tab="asins"><span>🏷️</span>ASIN 成本</button>
+        <button class="nav-item" data-tab="ads"><span>📸</span>广告费识别</button>
+        <button class="nav-item" data-tab="records"><span>🗂️</span>每日记录</button>
+        <button class="nav-item" data-tab="settings"><span>⚙️</span>设置与数据</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="saveStatus">本地数据自动保存</div>
+        <button class="link-btn" id="openDataFolder">打开数据目录</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">每日概览</h1>
+          <p id="pageHint">按订单日期、币种和广告花费汇总每日净利润。</p>
+        </div>
+        <div class="filters" id="globalFilters">
+          <label>快捷
+            <select id="datePreset">
+              <option value="today">今日</option>
+              <option value="last3">近3天</option>
+              <option value="last7">近7天</option>
+              <option value="thisWeek">本周</option>
+              <option value="thisMonth">本月</option>
+              <option value="last30" selected>近一个月</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+          <label>开始 <input type="date" id="startDate" /></label>
+          <label>结束 <input type="date" id="endDate" /></label>
+          <label>币种
+            <select id="currencyFilter">
+              <option value="ALL">全部折算</option>
+              <option value="USD">USD</option>
+              <option value="CAD">CAD</option>
+              <option value="CNY">CNY</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <section id="toast" class="toast hidden"></section>
+
+      <section class="view" id="view-dashboard"></section>
+      <section class="view hidden" id="view-orders"></section>
+      <section class="view hidden" id="view-asins"></section>
+      <section class="view hidden" id="view-ads"></section>
+      <section class="view hidden" id="view-records"></section>
+      <section class="view hidden" id="view-settings"></section>
+    </main>
+  </div>
+
+  <script src="../shared/orders.js"></script>
+  <script src="../shared/calculator.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

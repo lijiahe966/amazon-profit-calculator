@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# 本地一次性脚本可能包含个人表格结构或业务标识，不发布到公开仓库
+scripts/local/

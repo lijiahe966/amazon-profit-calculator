@@ -1,0 +1,5 @@
+amazon-order-id,purchase-date,order-status,fulfillment-channel,currency,asin,seller-sku,product-name,quantity,item-price,shipping-price,item-tax,item-promotion-discount,ship-promotion-discount
+111-0000001-0000001,2026-12-20T10:15:00-08:00,Shipped,AFN,USD,B0TEST001,SKU-A-001,Sample Product A,1,30.00,0.00,2.40,3.00,0.00
+111-0000001-0000002,2026-12-20T12:20:00-08:00,Shipped,AFN,USD,B0TEST002,SKU-B-001,Sample Product B,2,50.00,4.99,4.40,0.00,0.00
+111-0000002-0000001,2026-12-21T09:05:00-08:00,Shipped,AFN,USD,B0TEST001,SKU-A-001,Sample Product A,1,30.00,0.00,2.40,0.00,0.00
+111-0000002-0000002,2026-12-21T18:40:00-08:00,Canceled,AFN,USD,B0TEST001,SKU-A-001,Canceled Product A,1,30.00,0.00,0.00,0.00,0.00
