@@ -2,7 +2,19 @@
 function storeName(id){return id==='unassigned'?'未分配店铺':(data.stores.find(s=>s.id===id)||{}).name||'未知店铺';}
 function shopOptions(selected,includeAll=false){return (includeAll?'<option value="ALL">全部店铺</option>':'<option value="">请选择店铺</option>')+data.stores.map(s=>'<option value="'+esc(s.id)+'" '+(s.id===selected?'selected':'')+'>'+esc(s.name)+'</option>').join('')+'<option value="unassigned" '+(selected==='unassigned'?'selected':'')+'>未分配店铺</option>';}
 function marketOptions(selected,all=false){return (all?'<option value="ALL">全部站点</option>':'<option value="">请选择站点</option>')+StoreLib.MARKETS.map(m=>'<option value="'+m+'" '+(m===selected?'selected':'')+'>'+m+'</option>').join('');}
-function updateStoreFilters(){const s=document.getElementById('storeFilter'),m=document.getElementById('marketFilter');s.innerHTML=shopOptions(ui.store,true);for(const option of s.options)option.selected=(ui.stores||[ui.store||'ALL']).includes(option.value);m.innerHTML=marketOptions(ui.market,true);m.value=ui.market||'ALL';}
+function updateStoreFilters(){
+ const selected=ui.stores||['ALL'];
+ const items=[{id:'ALL',name:'全部店铺'},...data.stores,{id:'unassigned',name:'未分配店铺'}];
+ document.getElementById('storeFilterSummary').textContent=selected.includes('ALL')?'全部店铺':selected.length===1?storeName(selected[0]):'已选 '+selected.length+' 个店铺';
+ document.getElementById('storeFilterOptions').innerHTML=items.map(s=>'<label class="store-option"><input type="checkbox" data-filter-store="'+esc(s.id)+'" '+(selected.includes(s.id)?'checked':'')+'><span>'+esc(s.name)+'</span></label>').join('');
+ const m=document.getElementById('marketFilter');m.innerHTML=marketOptions(ui.market,true);m.value=ui.market||'ALL';
+}
+function selectStoreFilter(id,checked){
+ const selected=new Set((ui.stores||['ALL']).filter(x=>x!=='ALL'));
+ if(id==='ALL'){ui.stores=['ALL'];}
+ else {if(checked)selected.add(id);else selected.delete(id);ui.stores=selected.size?[...selected]:['ALL'];}
+ ui.store=ui.stores.length===1?ui.stores[0]:'ALL';ui.selectedDayKey='';render();
+}
 function getScoped(rows){return StoreLib.filtered(rows,ui.stores&&!ui.stores.includes('ALL')?ui.stores:ui.store&&ui.store!=='ALL'?[ui.store]:null,ui.market||'ALL');}
 function storeFields(prefix){return '<div class="field"><label>所属店铺</label><select id="'+prefix+'Store">'+shopOptions(ui.store==='ALL'?'':ui.store)+'</select></div><div class="field"><label>销售站点</label><select id="'+prefix+'Market">'+marketOptions(ui.market==='ALL'?'':ui.market)+'</select></div>';}
 function renderStores(){

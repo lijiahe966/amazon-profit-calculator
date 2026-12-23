@@ -1,7 +1,7 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.StoreLib=factory();})(typeof self!=='undefined'?self:this,function(){
 'use strict';
 const UNKNOWN='unassigned';
-const MARKETS=['US','CA','UK','DE','FR','ZA','IT','ES','AU','JP','MX','OTHER'];
+const MARKETS=['US','CA','UK','DE','FR','ZA','IT','ES','AU','JP','MX','NL','SE','PL','BE','SG','AE','SA','TR','IN','BR','EG','IE','OTHER'];
 const CURRENCIES={USD:'US',CAD:'CA',GBP:'UK',ZAR:'ZA',AUD:'AU',JPY:'JP',MXN:'MX'};
 const marketOf=o=>o.marketplace||CURRENCIES[o.currency]||'OTHER';
 const storeOf=o=>o.storeId||UNKNOWN;

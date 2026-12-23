@@ -1,6 +1,6 @@
 {
   "name": "amazon-profit-calculator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "本地运行的亚马逊每日利润计算器：多店铺订单导入、广告截图 OCR、ASIN 成本/FBA 费用与利润看板。",
   "main": "src/main/main.js",
   "author": "Local Seller Tools",
@@ -76,6 +76,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "亚马逊利润计算器"
     },
-    "publish": null
+    "publish": null,
+    "afterPack": "scripts/sign-mac.js"
   }
 }

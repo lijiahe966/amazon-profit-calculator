@@ -39,7 +39,7 @@
           <p id="pageHint">按订单日期、币种和广告花费汇总每日净利润。</p>
         </div>
         <div class="filters" id="globalFilters">
-          <label>店铺<select id="storeFilter" multiple size="1" title="按住 Cmd/Ctrl 可多选；选择全部店铺表示汇总"><option value="ALL">全部店铺</option></select></label>
+          <div class="store-filter"><span class="filter-label" id="storeFilterLabel">店铺</span><details id="storeFilter" class="store-dropdown"><summary id="storeFilterSummary" aria-labelledby="storeFilterLabel storeFilterSummary">全部店铺</summary><div id="storeFilterOptions" class="store-dropdown-menu" role="group" aria-label="选择店铺"></div></details></div>
           <label>站点<select id="marketFilter"><option value="ALL">全部站点</option></select></label>
           <label>快捷
             <select id="datePreset">
