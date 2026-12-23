@@ -28,3 +28,25 @@ test('store filtering and costs reconcile to total',()=>{
  assert.equal(calc(['a']).sales,140);assert.equal(calc(['a']).adSpend,14);assert.equal(calc(['b']).adSpend,21);
  assert.equal(calc(['a']).netProfit,70);assert.equal(calc(['b']).netProfit,49);
 });
+const O=require('../src/shared/orders');
+test('sales-channel maps each order independently even when currencies match',()=>{
+ const headers=['amazon-order-id','asin','purchase-date','currency','quantity','item-price','sales-channel'];
+ const rows=['Amazon.com','Amazon.ca','Amazon.co.za','Amazon.de','Amazon.fr','Amazon.co.uk','https://www.amazon.com.be/'].map((c,i)=>['TEST-'+i,'TESTASIN01','2026-01-01','EUR','1','10',c]);
+ const mapping=O.autoMap(headers);
+ assert.equal(mapping.salesChannel,6);
+ const orders=O.buildOrders(rows,mapping,'synthetic.txt');
+ assert.deepEqual(orders.map(o=>o.marketplace),['US','CA','ZA','DE','FR','UK','BE']);
+ assert.equal(S.filtered(orders,['a'],'US').length,0);
+ const assigned=orders.map(o=>({...o,storeId:'a'}));
+ assert.equal(S.mergeOrders([],assigned).added,7);
+ assert.equal(S.mergeOrders(assigned,assigned).duplicate,7);
+ assert.equal(S.filtered(assigned,['a'],'FR').length,1);
+ assert.deepEqual(O.channelSummary(rows,mapping.salesChannel).counts,{US:1,CA:1,ZA:1,DE:1,FR:1,UK:1,BE:1});
+});
+test('unknown or blank channel stays unresolved, no currency fallback during parsing',()=>{
+ assert.equal(O.marketFromSalesChannel('Amazon.com.fake.example'),'');
+ assert.equal(O.marketFromSalesChannel(''),'');
+ const report=O.buildOrders([['1','TESTASIN01','USD','unknown']],{orderId:0,asin:1,currency:2,salesChannel:3},'test');
+ assert.equal(report[0].marketplace,'');
+ assert.equal(O.channelSummary([['unknown'],['']],0).unknownCount,2);
+});
