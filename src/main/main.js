@@ -8,6 +8,11 @@ const { parseOrderFile, parseTableFile, buildOrdersFromParsed } = require('./imp
 const { recognizeAdImage } = require('./ocr');
 const { getLatestRates } = require('./fx');
 
+if (process.env.AMAZON_PROFIT_DATA_DIR) {
+  const dir = path.resolve(process.env.AMAZON_PROFIT_DATA_DIR);
+  fs.mkdirSync(dir,{recursive:true});
+  app.setPath('userData',dir);
+}
 let mainWindow = null;
 
 function createWindow() {
@@ -66,15 +71,16 @@ ipcMain.handle('data:open-folder', async () => {
 ipcMain.handle('orders:parse', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: '选择亚马逊订单报告',
-    properties: ['openFile'],
+    properties: ['openFile', 'multiSelections'],
     filters: [
       { name: '订单报告', extensions: ['csv', 'txt', 'xlsx', 'xls'] },
       { name: '所有文件', extensions: ['*'] }
     ]
   });
   if (result.canceled || !result.filePaths[0]) return { canceled: true };
-  const parsed = parseOrderFile(result.filePaths[0]);
-  return { canceled: false, parsed };
+  const files = []; const errors = [];
+  for (const path of result.filePaths) { try { files.push(parseOrderFile(path)); } catch (e) { errors.push(require("path").basename(path)+": "+e.message); } }
+  return { canceled: false, files, errors };
 });
 
 ipcMain.handle('orders:build', async (_event, payload) => {

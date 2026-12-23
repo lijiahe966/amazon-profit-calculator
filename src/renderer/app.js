@@ -11,6 +11,7 @@ const ui = {
   startDate: '',
   endDate: '',
   datePreset: 'last30',
+  store: 'ALL', stores: ['ALL'], market: 'ALL',
   currency: 'ALL',
   selectedDayKey: '',
   pendingImport: null,
@@ -19,7 +20,8 @@ const ui = {
 };
 
 const PAGE_COPY = {
-  dashboard: ['每日概览', '按订单日期、币种、ASIN 成本和广告花费汇总每日净利润。'],
+  stores: ['店铺管理','独立管理店铺、归属历史记录及配置商品成本。'],
+  dashboard: ['经营看板', '按订单日期、币种、ASIN 成本和广告花费汇总每日净利润。'],
   orders: ['订单导入', '导入亚马逊订单报告 CSV/XLSX，系统会自动识别列并按订单行去重。'],
   asins: ['ASIN 成本与配送费', '一次填写并永久保存每个 ASIN 的采购成本、FBA 配送费、佣金率和其他单件成本。'],
   ads: ['广告费识别', '上传广告后台截图，识别花费金额；识别结果可人工校正后按日期保存。'],
@@ -134,6 +136,7 @@ function buildSnapshots() {
   const all = ProfitLib.aggregate({
     orders: data.orders,
     asins: data.asins,
+    scopedCosts: data.scopedCosts,
     ads: data.ads,
     manualCosts: data.manualCosts,
     settings: data.settings
@@ -150,23 +153,16 @@ async function saveNow() {
     await window.api.saveData(data);
     const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
     document.getElementById('saveStatus').textContent = `已保存 ${time}`;
+    return true;
   } catch (error) {
     document.getElementById('saveStatus').textContent = '保存失败';
     toast(`保存失败：${error.message}`, 'error');
+    return false;
   }
 }
 
 function getResult(useFilters = true) {
-  return ProfitLib.aggregate({
-    orders: data.orders,
-    asins: data.asins,
-    ads: data.ads,
-    manualCosts: data.manualCosts,
-    settings: data.settings,
-    startDate: useFilters ? ui.startDate : '',
-    endDate: useFilters ? ui.endDate : '',
-    currencyFilter: useFilters ? ui.currency : 'ALL'
-  });
+  return ProfitLib.aggregate({orders:useFilters?getScoped(data.orders):data.orders,asins:data.asins,scopedCosts:data.scopedCosts,ads:useFilters?getScoped(data.ads):data.ads,manualCosts:useFilters?getScoped(data.manualCosts):data.manualCosts,settings:data.settings,startDate:useFilters?ui.startDate:'',endDate:useFilters?ui.endDate:'',currencyFilter:useFilters?ui.currency:'ALL'});
 }
 
 function setTab(tab) {
@@ -182,6 +178,8 @@ function setTab(tab) {
 function render() {
   if (!data) return;
   populateCurrencyOptions();
+  updateStoreFilters();
+  if (ui.tab === "stores") renderStores();
   if (ui.tab === 'dashboard') renderDashboard();
   if (ui.tab === 'orders') renderOrders();
   if (ui.tab === 'asins') renderAsins();
@@ -286,7 +284,9 @@ function renderDashboard() {
   const kpis = result.summaryCny ? [
     { label: '折算销售额', value: `¥${number2(result.summaryCny.sales)}`, sub: '按设置汇率折算为人民币' },
     { label: '折算广告花费', value: `¥${number2(result.summaryCny.adSpend)}`, sub: '来自截图识别或手工录入' },
-    { label: '折算净利润', value: `¥${number2(result.summaryCny.netProfit)}`, sub: '已扣商品成本、佣金、配送、广告和其他费用', cls: signedClass(result.summaryCny.netProfit) },
+    { label: '预计经营利润', value: `¥${number2(result.summaryCny.netProfit)}`, sub: '已扣商品成本、佣金、配送、广告和其他费用', cls: signedClass(result.summaryCny.netProfit) },
+    { label: '预计利润率', value: result.summaryCny.sales ? percent(result.summaryCny.netProfit / result.summaryCny.sales) : '—', sub: '预计利润 ÷ 销售净额' },
+    { label: 'TACOS', value: result.summaryCny.sales ? percent(result.summaryCny.adSpend / result.summaryCny.sales) : '—', sub: '已录入广告费 ÷ 销售净额' },
     { label: '订单行数', value: totals.reduce((s, t) => s + t.orderCount, 0), sub: `共 ${totals.reduce((s, t) => s + t.quantity, 0)} 件` }
   ] : totals.map((t) => ({
     label: `${t.currency} 净利润`,
@@ -297,6 +297,7 @@ function renderDashboard() {
 
   document.getElementById('view-dashboard').innerHTML = `
     ${missingAsinWarning(result.daily)}
+    ${completeness(result)}
     <div class="grid kpi-grid">
       ${kpis.map((k) => `<div class="card">
         <div class="kpi-label">${esc(k.label)}</div>
@@ -304,6 +305,9 @@ function renderDashboard() {
         <div class="kpi-sub">${esc(k.sub || '')}</div>
       </div>`).join('')}
     </div>
+    ${renderTrend(result)}
+    ${renderStoreComparison()}
+    ${productRanking(result)}
     <div class="card">
       <h3>每日利润
         <div class="badge-row">
@@ -320,27 +324,28 @@ function renderDashboard() {
 function mappingOptions(field, headers, selectedIndex) {
   return `<select data-mapping="${field}">
     <option value="">不导入</option>
-    ${headers.map((h, i) => `<option value="${i}" ${Number(selectedIndex) === i ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+    ${headers.map((h, i) => `<option value="${i}" ${selectedIndex !== "" && selectedIndex != null && Number(selectedIndex) === i ? 'selected' : ''}>${esc(h)}</option>`).join('')}
   </select>`;
 }
 
 function renderOrders() {
-  const pending = ui.pendingImport;
+  const pending = ui.pendingImport?.[0];
   const imports = data.imports || [];
-  const recent = [...data.orders].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
+  const recent = [...getScoped(data.orders)].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
 
   document.getElementById('view-orders').innerHTML = `
     <div class="card" style="margin-bottom:16px;">
       <h3>导入亚马逊订单报告</h3>
-      <p class="help">支持亚马逊后台下载的全部订单报告、日期范围报告等 CSV/XLSX/XLS 文件。系统按“订单号 + ASIN + SKU + 数量 + 金额”生成去重键，重复导入不会重复累计。</p>
+      <p class="help">支持亚马逊后台下载的全部订单报告、日期范围报告等 CSV/XLSX/XLS 文件。支持同时选择多个文件，每份报告独立指定店铺和站点。重复订单更新或提示冲突。</p>
       <div class="badge-row">
-        <button class="btn primary" data-action="orders-choose">选择订单报告</button>
+        <button class="btn primary" data-action="orders-choose">批量选择订单报告</button>
         <span class="tag gray">当前已保存 ${data.orders.length.toLocaleString()} 条订单行</span>
       </div>
     </div>
 
     ${pending ? `<div class="card" style="margin-bottom:16px;">
-      <h3>确认列映射：${esc(pending.fileName)} <span class="tag gray">${pending.totalRows} 行</span></h3>
+      <h3>确认列映射：${esc(pending.fileName)}（剩余 ${ui.pendingImport.length} 个文件） <span class="tag gray">${pending.totalRows} 行</span></h3>
+      <div class="form-grid">${storeFields("import")}</div>
       <div class="mapping-grid">
         ${Object.entries(OrderLib.FIELD_LABELS).map(([field, label]) => `
           <div class="field"><label>${esc(label)}</label>${mappingOptions(field, pending.headers, pending.mapping[field])}</div>
@@ -363,16 +368,16 @@ function renderOrders() {
         ${imports.length ? imports.slice(0, 20).map((x) => `<div class="list-row">
           <div class="list-main">
             <div class="list-title">${esc(x.fileName)}</div>
-            <div class="list-sub">${esc(x.importedAt)} · 新增 ${x.newCount} · 重复 ${x.duplicateCount}</div>
+            <div class="list-sub">${esc(x.importedAt)} · ${esc(storeName(x.storeId))} · ${esc(x.marketplace||"")} · 新增 ${x.newCount} · 更新 ${x.updatedCount||0} · 重复 ${x.duplicateCount} · 冲突 ${x.conflictCount||0}</div>
           </div>
         </div>`).join('') : '<div class="empty">尚未导入文件</div>'}
       </div>
       <div class="card">
         <h3>最近订单</h3>
         ${recent.length ? `<div class="table-wrap"><table>
-          <thead><tr><th class="left">日期</th><th class="left">订单号</th><th class="left">ASIN</th><th>数量</th><th>金额</th><th>状态</th></tr></thead>
+          <thead><tr><th class="left">店铺</th><th class="left">站点</th><th class="left">日期</th><th class="left">订单号</th><th class="left">ASIN</th><th>数量</th><th>金额</th><th>状态</th></tr></thead>
           <tbody>${recent.map((o) => `<tr>
-            <td class="left">${esc(o.dateKey)}</td>
+            <td class="left">${esc(storeName(o.storeId))}</td><td>${esc(o.marketplace)}</td><td class="left">${esc(o.dateKey)}</td>
             <td class="left mono">${esc(o.orderId)}</td>
             <td class="left">${esc(o.asin)}</td>
             <td>${o.quantity}</td>
@@ -448,7 +453,7 @@ function currencyOptions(selected) {
 
 function renderAds() {
   const form = ui.adForm;
-  const ads = [...data.ads].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
+  const ads = [...getScoped(data.ads)].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
   document.getElementById('view-ads').innerHTML = `
     <div class="split">
       <div class="card">
@@ -460,6 +465,7 @@ function renderAds() {
         </div>
         ${form.fileName ? `<div class="tag green" style="margin-top:10px;">已识别：${esc(form.fileName)}</div>` : ''}
         <div class="form-grid" style="margin-top:14px;">
+          ${storeFields("ad")}
           <div class="field"><label>广告日期</label><input type="date" id="adDate" value="${esc(form.dateKey)}" /></div>
           <div class="field"><label>币种</label><select id="adCurrency">${currencyOptions(form.currency)}</select></div>
           <div class="field"><label>广告花费</label><input type="number" step="0.01" min="0" id="adAmount" value="${esc(form.amount)}" placeholder="例如 128.45" /></div>
@@ -481,7 +487,7 @@ function renderAds() {
         <h3>已保存广告花费 <span class="tag gray">${data.ads.length} 条</span></h3>
         ${ads.length ? ads.map((a) => `<div class="list-row">
           <div class="list-main">
-            <div class="list-title">${esc(a.dateKey)} · ${money(a.amount, a.currency)} ${a.source === 'ocr' ? '<span class="tag green">截图识别</span>' : '<span class="tag gray">手工</span>'}</div>
+            <div class="list-title">${esc(storeName(a.storeId))} · ${esc(a.marketplace)} · ${esc(a.dateKey)} · ${money(a.amount, a.currency)} ${a.source === 'ocr' ? '<span class="tag green">截图识别</span>' : '<span class="tag gray">手工</span>'}</div>
             <div class="list-sub">${esc(a.note || a.fileName || '')} ${a.ocrText ? '· ' + esc(a.ocrText.slice(0, 100).replace(/\s+/g, ' ')) : ''}</div>
           </div>
           <button class="btn small danger" data-action="ad-delete" data-id="${esc(a.id)}">删除</button>
@@ -520,13 +526,14 @@ function legacyReportsTable() {
 
 function renderRecords() {
   const result = getResult(true);
-  const costs = [...data.manualCosts].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
+  const costs = [...getScoped(data.manualCosts)].sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1)).slice(0, 100);
   const selected = result.daily.find((r) => r.key === ui.selectedDayKey);
 
   document.getElementById('view-records').innerHTML = `
     <div class="card" style="margin-bottom:16px;">
       <h3>添加其他日费用</h3>
       <div class="form-grid">
+        ${storeFields("cost")}
         <div class="field"><label>日期</label><input type="date" id="costDate" value="${todayKey()}" /></div>
         <div class="field"><label>金额</label><input type="number" step="0.01" min="0" id="costAmount" placeholder="0.00" /></div>
         <div class="field"><label>币种</label><select id="costCurrency">${currencyOptions('USD')}</select></div>
@@ -551,7 +558,7 @@ function renderRecords() {
       <h3>其他费用记录</h3>
       ${costs.length ? costs.map((c) => `<div class="list-row">
         <div class="list-main">
-          <div class="list-title">${esc(c.dateKey)} · ${money(c.amount, c.currency)} · ${esc(c.category || '其他')}</div>
+          <div class="list-title">${esc(storeName(c.storeId))} · ${esc(c.marketplace)} · ${esc(c.dateKey)} · ${money(c.amount, c.currency)} · ${esc(c.category || '其他')}</div>
           <div class="list-sub">${esc(c.note || '')}</div>
         </div>
         <button class="btn small danger" data-action="manual-delete" data-id="${esc(c.id)}">删除</button>
@@ -694,7 +701,7 @@ const DAILY_CSV_COLUMNS = [
 
 const ORDER_CSV_COLUMNS = [
   { key: 'dateKey', label: '日期' }, { key: 'orderId', label: '订单号' },
-  { key: 'asin', label: 'ASIN' }, { key: 'sku', label: 'SKU' },
+  { key: 'storeId', label: '店铺ID' }, { key: 'marketplace', label: '站点' }, { key: 'asin', label: 'ASIN' }, { key: 'sku', label: 'SKU' },
   { key: 'quantity', label: '数量' }, { key: 'netSales', label: '销售净额' },
   { key: 'referralFee', label: '佣金' }, { key: 'fbaFee', label: '配送费' },
   { key: 'productCost', label: '采购成本' }, { key: 'otherCost', label: '其他成本' },
@@ -723,6 +730,7 @@ async function exportOrders(dayKey = '') {
 }
 
 async function handleAction(action, el, event) {
+  if (/^(store-|fee-assign|override-)/.test(action)) return storeAction(action,el);
   if (action === 'reset-dates') {
     applyDatePreset('last30');
     render();
@@ -774,57 +782,12 @@ async function handleAction(action, el, event) {
   if (action === 'open-data') await window.api.openDataFolder();
 }
 
-async function chooseOrderFile() {
-  try {
-    const res = await window.api.parseOrderFile();
-    if (res.canceled) return;
-    const parsed = res.parsed;
-    const mapping = { ...parsed.detectedMapping };
-    if (data.columnMap) {
-      for (const [k, v] of Object.entries(data.columnMap)) {
-        if (v !== '' && v != null && Number(v) < parsed.headers.length) mapping[k] = Number(v);
-      }
-    }
-    ui.pendingImport = { ...parsed, mapping };
-    render();
-  } catch (error) {
-    toast(error.message, 'error');
-  }
+async function chooseOrderFile(){
+ try{if(!data.stores.length){toast('请先在店铺管理中新增店铺','error');setTab('stores');return;}const res=await window.api.parseOrderFile();if(res.canceled)return;ui.pendingImport=(res.files||[]).map(p=>({...p,mapping:{...p.detectedMapping}}));render();if(res.errors?.length)toast(res.errors.join('；'),'error');}catch(e){toast(e.message,'error');}
 }
-
-async function confirmImport() {
-  const pending = ui.pendingImport;
-  if (!pending) return;
-  try {
-    const mapping = {};
-    document.querySelectorAll('[data-mapping]').forEach((select) => {
-      mapping[select.dataset.mapping] = select.value === '' ? '' : Number(select.value);
-    });
-    const { orders } = await window.api.buildOrders(pending, mapping);
-    const before = data.orders.length;
-    const map = new Map(data.orders.map((o) => [o.dedupKey, o]));
-    let duplicate = 0;
-    for (const o of orders) {
-      if (map.has(o.dedupKey)) duplicate += 1;
-      else map.set(o.dedupKey, o);
-    }
-    data.orders = Array.from(map.values());
-    const newCount = data.orders.length - before;
-    data.columnMap = mapping;
-    data.imports.unshift({
-      fileName: pending.fileName,
-      importedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
-      total: orders.length,
-      newCount,
-      duplicateCount: duplicate
-    });
-    ui.pendingImport = null;
-    await saveNow();
-    render();
-    toast(`导入完成：新增 ${newCount} 条，重复 ${duplicate} 条`, 'success');
-  } catch (error) {
-    toast(`导入失败：${error.message}`, 'error');
-  }
+async function confirmImport(){
+ const p=ui.pendingImport?.[0];if(!p)return;
+ try{const storeId=document.getElementById('importStore').value,marketplace=document.getElementById('importMarket').value;if(!storeId||storeId==='unassigned'||!marketplace)return toast('必须选择实际店铺与站点','error');const mapping={};document.querySelectorAll('[data-mapping]').forEach(select=>mapping[select.dataset.mapping]=select.value===''?'':Number(select.value));if(['orderId','asin','date','currency','qty','itemPrice'].some(k=>mapping[k]===''||mapping[k]==null))return toast('必须匹配订单号、ASIN、日期、币种、数量及金额','error');const {orders}=await window.api.buildOrders(p,mapping);const merged=StoreLib.mergeOrders(data.orders,orders.map(o=>({...o,storeId,marketplace})));data.orders=merged.orders;data.imports.unshift({fileName:p.fileName,storeId,marketplace,importedAt:new Date().toISOString(),total:orders.length,newCount:merged.added,updatedCount:merged.updated,duplicateCount:merged.duplicate,conflictCount:merged.conflict});const saved=await saveNow();if(!saved){render();return;}ui.pendingImport.shift();render();toast('新增 '+merged.added+' · 更新 '+merged.updated+' · 重复 '+merged.duplicate+' · 冲突 '+merged.conflict,merged.conflict?'error':'success');}catch(e){toast(e.message,'error');}
 }
 
 function addAsin() {
@@ -1001,6 +964,8 @@ async function uploadAdImage() {
 }
 
 function saveAd() {
+  const storeId=document.getElementById("adStore").value,marketplace=document.getElementById("adMarket").value;
+  if(!storeId||!marketplace||storeId==="unassigned")return toast("请选择店铺与站点","error");
   const dateKey = document.getElementById('adDate').value;
   const amount = parseFloat(document.getElementById('adAmount').value);
   const currency = document.getElementById('adCurrency').value;
@@ -1009,9 +974,10 @@ function saveAd() {
   if (!dateKey) return toast('请选择广告日期', 'error');
   if (!Number.isFinite(amount) || amount < 0) return toast('请输入有效广告金额', 'error');
 
+  if(data.ads.some(a=>a.storeId===storeId&&a.marketplace===marketplace&&a.currency===currency&&a.dateKey===dateKey&&a.amount===amount&&a.note===note))return toast("相同广告记录已存在","error");
   data.ads.push({
     id: `ad_${Date.now()}_${Math.random().toString(16).slice(2, 7)}`,
-    dateKey, amount, currency, note, ocrText,
+    dateKey, amount, currency, note, ocrText, storeId, marketplace,
     fileName: ui.adForm.fileName,
     source: ui.ocr ? 'ocr' : 'manual',
     createdAt: new Date().toISOString()
@@ -1024,6 +990,8 @@ function saveAd() {
 }
 
 function saveManualCost() {
+  const storeId=document.getElementById("costStore").value,marketplace=document.getElementById("costMarket").value;
+  if(!storeId||!marketplace||storeId==="unassigned")return toast("请选择店铺与站点","error");
   const dateKey = document.getElementById('costDate').value;
   const amount = parseFloat(document.getElementById('costAmount').value);
   const currency = document.getElementById('costCurrency').value;
@@ -1032,7 +1000,7 @@ function saveManualCost() {
   if (!dateKey || !Number.isFinite(amount)) return toast('请填写日期和有效金额', 'error');
   data.manualCosts.push({
     id: `cost_${Date.now()}_${Math.random().toString(16).slice(2, 7)}`,
-    dateKey, amount, currency, category, note,
+    dateKey, amount, currency, category, note, storeId, marketplace,
     createdAt: new Date().toISOString()
   });
   scheduleSave();
@@ -1051,6 +1019,7 @@ async function importBackup() {
       settings: { ...DEFAULT_SETTINGS, ...(imported.settings || {}) },
       dailySnapshots: Array.isArray(imported.dailySnapshots) ? imported.dailySnapshots : []
     };
+    StoreLib.migrate(data);
     await saveNow();
     render();
     toast('备份已导入', 'success');
@@ -1063,7 +1032,7 @@ async function clearAll() {
   if (!confirm('确定清空全部本地数据？此操作不可恢复，建议先导出 JSON。')) return;
   if (!confirm('再次确认：真的要删除所有订单、ASIN、广告和费用记录吗？')) return;
   data = {
-    version: 1,
+    version: 2, stores: [], scopedCosts: {},
     createdAt: new Date().toISOString(),
     settings: { ...DEFAULT_SETTINGS, ratesToCny: { ...DEFAULT_SETTINGS.ratesToCny } },
     columnMap: {}, asins: {}, orders: [], ads: [], manualCosts: [], legacyReports: [], imports: [], dailySnapshots: []
@@ -1084,6 +1053,7 @@ function syncDateInputs() {
 }
 
 function bindEvents() {
+  for(const [id,key] of [["storeFilter","store"],["marketFilter","market"]]) document.getElementById(id).addEventListener("change",e=>{if(key==="store"){const selected=Array.from(e.target.selectedOptions,o=>o.value);ui.stores=selected.length?selected:["ALL"];if(ui.stores.length>1)ui.stores=ui.stores.filter(x=>x!=="ALL");ui.store=ui.stores.length===1?ui.stores[0]:"ALL";}else ui[key]=e.target.value;ui.selectedDayKey="";render();});
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.dataset.tab));
   });
@@ -1115,9 +1085,10 @@ function bindEvents() {
   });
 
   document.addEventListener('change', (event) => {
+    if(event.target.dataset.storeName){const st=data.stores.find(s=>s.id===event.target.dataset.storeName);const name=event.target.value.trim();if(st&&name&&!data.stores.some(s=>s.id!==st.id&&s.name===name)){st.name=name;scheduleSave();render();}else{toast("店铺名称不能为空或重复","error");render();}return;}
     const mapping = event.target.closest('[data-mapping]');
-    if (mapping && ui.pendingImport) {
-      ui.pendingImport.mapping[mapping.dataset.mapping] = mapping.value === '' ? '' : Number(mapping.value);
+    if (mapping && ui.pendingImport?.length) {
+      ui.pendingImport[0].mapping[mapping.dataset.mapping] = mapping.value === '' ? '' : Number(mapping.value);
       return;
     }
 
@@ -1177,7 +1148,7 @@ function bindEvents() {
 
 async function init() {
   try {
-    data = await window.api.getData();
+    data = StoreLib.migrate(await window.api.getData());
     data.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
     data.settings.ratesToCny = { ...DEFAULT_SETTINGS.ratesToCny, ...(data.settings.ratesToCny || {}) };
     for (const key of ['asins', 'orders', 'ads', 'manualCosts', 'legacyReports', 'imports']) {

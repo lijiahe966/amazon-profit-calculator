@@ -46,7 +46,7 @@
   function convertToCny(amount, currency, rates) {
     const c = String(currency || 'CNY').toUpperCase();
     const r = num(rates && rates[c], c === 'CNY' ? 1 : NaN);
-    if (!Number.isFinite(r)) return null;
+    if (!Number.isFinite(r) || r <= 0) return null;
     return num(amount) * r;
   }
 
@@ -56,7 +56,7 @@
     if (from === to) return num(amount);
     const fromRate = rates && rates[from];
     const toRate = rates && rates[to];
-    if (!Number.isFinite(num(fromRate, NaN)) || !Number.isFinite(num(toRate, NaN))) return null;
+    if (!(num(fromRate, NaN)>0) || !(num(toRate, NaN)>0)) return null;
     return (num(amount) * fromRate) / toRate;
   }
 
@@ -153,6 +153,7 @@
     const contribution = netSales - referralFee - fbaFee - (productCost || 0) - otherCost;
 
     const missing = [];
+    if (productCost == null || (applyFba && convertCurrency(fbaFeeOriginal,feeCurrency,currency,s.ratesToCny)==null) || convertCurrency(otherUnitCost*qty,cfg.otherCurrency||feeCurrency||currency,currency,s.ratesToCny)==null) missing.push("缺少汇率");
     if (!cfg.productCost && cfg.productCost !== 0) missing.push('采购成本');
     if (applyFba && !fbaFeeSource && fbaFeeSource !== 0) missing.push('配送费');
     if (!referralRateSource && referralRateSource !== 0 && !s.defaultReferralRate) missing.push('佣金率');
@@ -165,6 +166,8 @@
       dateKey: order.dateKey,
       currency,
       orderId: order.orderId,
+      storeId: order.storeId || "unassigned",
+      marketplace: order.marketplace || "OTHER",
       asin: order.asin,
       sku: order.sku,
       quantity: qty,
@@ -196,6 +199,7 @@
     const {
       orders = [],
       asins = {},
+      scopedCosts = {},
       ads = [],
       manualCosts = [],
       settings = DEFAULT_SETTINGS,
@@ -250,7 +254,8 @@
       if (currency === 'CAD' && excludedCadShopKeyword &&
           String(originalOrder.shop || '').includes(excludedCadShopKeyword)) continue;
 
-      const asinConfig = asins[originalOrder.asin] || {};
+      const scopedKey = JSON.stringify([originalOrder.storeId || "unassigned", originalOrder.marketplace || "OTHER", originalOrder.asin]);
+      const asinConfig = { ...(asins[originalOrder.asin] || {}), ...(scopedCosts[scopedKey] || {}) };
       if (asinConfig.excludedFromProfit === true) continue;
 
       const order = { ...originalOrder, dateKey };
