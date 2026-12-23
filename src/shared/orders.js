@@ -7,6 +7,7 @@
   const FIELD_LABELS = {
     orderId: '亚马逊订单号',
     orderItemId: '订单商品行号',
+    lastUpdatedDate: '订单最后更新日期',
     date: '购买日期',
     status: '订单状态',
     fulfillment: '配送渠道',
@@ -14,6 +15,7 @@
     asin: 'ASIN',
     sku: 'SKU',
     productName: '商品名称',
+    shop: '原店铺名称（可选）',
     qty: '数量',
     itemPrice: '商品金额',
     shipping: '运费收入',
@@ -24,6 +26,7 @@
 
   const ALIASES = {
     orderId: ['amazonorderid', 'orderid', 'amazonordercode', 'ordersid'],
+    lastUpdatedDate: ['lastupdateddate','lastupdated','last-update-date'],
     orderItemId: ['orderitemid', 'order-item-id', 'orderitemcode', '订单商品行号'],
     date: ['purchasedate', 'orderdate', 'purchase-date', '下单时间', '订单日期'],
     status: ['orderstatus', 'status', '订单状态'],
@@ -186,12 +189,14 @@
     const orderId = String(get('orderId')).trim();
     const sku = String(get('sku')).trim();
     const shop = String(get('shop')).trim();
-    const quantity = Math.max(0, Math.round(parseAmount(get('qty')) || 1));
+    const quantityRaw = String(get('qty')).trim();
+    const quantity = quantityRaw && Number.isFinite(Number(quantityRaw)) && Number(quantityRaw)>=0 ? Math.round(Number(quantityRaw)) : null;
 
     const order = {
       dedupKey: '',
       orderId,
       orderItemId: String(get('orderItemId')).trim(),
+      lastUpdatedDate: normalizeDateRaw(get('lastUpdatedDate')),
       dateRaw,
       dateKey: parseDateKey(dateRaw),
       dateKeyUtc: dateKeyInTimezone(dateRaw, 'utc'),
